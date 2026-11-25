@@ -1,0 +1,7 @@
+name: nerveseed
+version: 0.1.0
+description: "Nerveseed 0.1 thin shell. Relays tools-off completions for the local Nerveseed process to your own Hermes model under hard daily caps; diverts every message of the dedicated Nerveseed Telegram group away from the main agent; asks your bot (read-only) whether that group holds only you and the bot. No tools for the model. With web search switched on in Nerveseed's config (default off), calls Hermes' web_search for the local process, under a daily cap."
+author: "Hesperan Research Labs"
+license: Apache-2.0
+provides_hooks:
+  - pre_gateway_dispatch

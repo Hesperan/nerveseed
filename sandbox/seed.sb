@@ -1,0 +1,88 @@
+;; seed.sb: macOS sandbox for `seedd`, the Nerveseed process that handles perceived content. deny default.
+;; Read:   its own code, the Python runtime, the user's Hermes chat store (state.db), its three config files,
+;;         and (only when opted in, via parameters) memories / inbox / the local mind worker.
+;; Write:  ~/.nerveseed only (plus SQLite's shared-memory file of the Hermes store). No symlinks, no hard links.
+;; Exec:   the Python interpreter only (and the mind worker's interpreter when the mind is enabled).
+;; Net:    none.
+;; Parameters (all real paths, set by sandbox/start.py): HOME APP BASE CONF HERMES PY_PREFIX MEMORY INBOX
+;;         MIND_CODE MIND_PREFIX MIND_WEIGHTS MIND_LINK1..4   (unused ones point to /var/empty/nerveseed-none)
+(version 1)
+(deny default)
+(import "system.sb")
+
+(allow process-fork)
+(allow signal (target same-sandbox))
+(allow sysctl-read)
+
+;; Python runtime
+(allow process-exec* (subpath (param "PY_PREFIX")) (subpath (param "MIND_PREFIX")))
+(allow file-read* file-map-executable
+       (subpath (param "PY_PREFIX")) (subpath (param "MIND_PREFIX"))
+       (subpath "/usr/lib") (subpath "/usr/share") (subpath "/System/Library")
+       (subpath "/opt/homebrew/Cellar") (subpath "/opt/homebrew/opt") (subpath "/opt/homebrew/lib")
+       (subpath "/usr/local/Cellar") (subpath "/usr/local/opt") (subpath "/usr/local/lib")
+       (subpath "/private/var/db/timezone") (literal "/private/etc/localtime"))
+(allow file-read-metadata
+       (path-ancestors (param "PY_PREFIX")) (path-ancestors (param "MIND_PREFIX")) (path-ancestors (param "APP"))
+       (path-ancestors (param "BASE")) (path-ancestors (param "CONF")) (path-ancestors (param "HERMES"))
+       (path-ancestors (param "MIND_CODE")) (literal (param "HERMES")) (literal "/var") (literal "/etc") (literal "/tmp")
+       (literal "/opt/homebrew") (literal "/usr/local"))
+
+;; Nerveseed code (read only)
+(allow file-read* (subpath (param "APP")))
+
+;; the user's Hermes chat store: read only; SQLite needs the shared-memory file to follow the write-ahead log
+(allow file-read*
+       (literal (string-append (param "HERMES") "/state.db"))
+       (literal (string-append (param "HERMES") "/state.db-wal"))
+       (literal (string-append (param "HERMES") "/state.db-shm"))
+       (literal (string-append (param "HERMES") "/state.db-journal")))
+;; write the shared-memory index only (create + data, never unlink); the database and its -wal stay read only
+(allow file-write-create file-write-data (literal (string-append (param "HERMES") "/state.db-shm")))
+
+;; opt-ins
+(allow file-read* (subpath (param "MEMORY")) (subpath (param "INBOX"))
+       (subpath (param "MIND_CODE")) (subpath (param "MIND_WEIGHTS")))
+;; the symlinks on the way to the mind's interpreter (the links themselves, not what lies beside them)
+(allow file-read*
+       (literal (param "MIND_LINK1")) (literal (param "MIND_LINK2"))
+       (literal (param "MIND_LINK3")) (literal (param "MIND_LINK4")))
+
+;; own data
+(allow file-read* file-write* (subpath (param "BASE")))
+(deny file-write-create (require-all (subpath (param "BASE")) (vnode-type SYMLINK)))
+(deny file-link)
+
+;; config: read these three files, write nothing
+(allow file-read*
+       (literal (string-append (param "CONF") "/config.json"))
+       (literal (string-append (param "CONF") "/channel.json"))
+       (literal (string-append (param "CONF") "/STOP")))
+
+;; no network at all
+(deny network*)
+
+;; explicit denies (last rule wins), in case anything above is wider than meant
+(deny file-read* file-write*
+      (subpath (string-append (param "HOME") "/.ssh"))
+      (subpath (string-append (param "HOME") "/Library/Keychains"))
+      (subpath (string-append (param "HOME") "/Library/Application Support/Google"))
+      (subpath (string-append (param "HOME") "/Library/Application Support/Firefox"))
+      (subpath (string-append (param "HOME") "/Library/Safari"))
+      (subpath (string-append (param "HOME") "/Library/Cookies"))
+      (literal (string-append (param "HERMES") "/auth.json"))
+      (literal (string-append (param "HERMES") "/.env"))
+      (literal (string-append (param "HERMES") "/config.yaml"))
+      (subpath (string-append (param "HERMES") "/cron"))
+      (subpath (string-append (param "HERMES") "/profiles"))
+      (literal (string-append (param "CONF") "/token"))
+      (literal (string-append (param "CONF") "/courier.toml")))
+(deny file-write* (subpath (param "CONF")) (subpath (param "APP")))
+
+;; no key chain, no Apple events, no clipboard
+(deny mach-lookup
+      (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd") (global-name "com.apple.secd")
+      (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent")
+      (global-name "com.apple.CoreAuthentication.daemon") (global-name "com.apple.CoreAuthentication.agent")
+      (global-name "com.apple.authd") (global-name "com.apple.coreservices.appleevents")
+      (global-name "com.apple.pasteboard.1"))

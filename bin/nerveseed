@@ -1,0 +1,10 @@
+#!/bin/sh
+# nerveseed: run | courier | status | agenda | diary | stop | resume | doctor | setup
+APP=$(cd "$(dirname "$0")/.." && pwd -P)
+PY=${NERVESEED_PYTHON:-python3}
+case "${1:-status}" in
+  run)     shift; exec "$PY" -I -B "$APP/sandbox/start.py" "$@" ;;
+  courier) shift; exec "$PY" -I -B "$APP/courier.py" "$@" ;;
+  status)  exec "$PY" -I -B "$APP/seedd.py" status ;;
+  *)       exec "$PY" -I -B "$APP/seedd.py" "$@" ;;
+esac
